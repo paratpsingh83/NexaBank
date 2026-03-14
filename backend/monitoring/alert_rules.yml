@@ -1,0 +1,169 @@
+groups:
+
+  # ── Service Availability ────────────────────────────────────────────────────
+  - name: service_availability
+    interval: 30s
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~".*-service|api-gateway"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.job }} is DOWN"
+          description: "{{ $labels.job }} has been unreachable for more than 1 minute."
+
+      - alert: HighErrorRate
+        expr: |
+          rate(http_server_requests_seconds_count{status=~"5.."}[5m])
+          / rate(http_server_requests_seconds_count[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High 5xx error rate on {{ $labels.job }}"
+          description: "Error rate is {{ $value | humanizePercentage }} on {{ $labels.uri }}"
+
+      - alert: SlowResponses
+        expr: |
+          histogram_quantile(0.95,
+            rate(http_server_requests_seconds_bucket[5m])
+          ) > 2
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Slow responses on {{ $labels.job }}"
+          description: "95th percentile latency is {{ $value }}s — threshold is 2s"
+
+  # ── Transaction Alerts ───────────────────────────────────────────────────────
+  - name: transaction_alerts
+    rules:
+      - alert: TransactionServiceDown
+        expr: up{job="transaction-service"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL: Transaction service is down"
+          description: "All fund transfers and payments are blocked."
+
+      - alert: HighTransactionFailureRate
+        expr: |
+          rate(banking_transactions_failed_total[5m])
+          / rate(banking_transactions_total[5m]) > 0.1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High transaction failure rate: {{ $value | humanizePercentage }}"
+          description: "More than 10% of transactions are failing."
+
+      - alert: FraudAlertsSpike
+        expr: rate(banking_fraud_alerts_total[5m]) > 10
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Fraud alert spike detected"
+          description: "{{ $value }} fraud alerts per second — possible attack."
+
+  # ── JVM / Infrastructure ─────────────────────────────────────────────────────
+  - name: jvm_alerts
+    rules:
+      - alert: HighHeapUsage
+        expr: |
+          jvm_memory_used_bytes{area="heap"}
+          / jvm_memory_max_bytes{area="heap"} > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High JVM heap usage on {{ $labels.job }}"
+          description: "Heap is at {{ $value | humanizePercentage }} on {{ $labels.instance }}"
+
+      - alert: JvmGcPressure
+        expr: |
+          rate(jvm_gc_pause_seconds_sum[5m])
+          / rate(jvm_gc_pause_seconds_count[5m]) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "JVM GC pressure on {{ $labels.job }}"
+          description: "Average GC pause is {{ $value }}s"
+
+  # ── Database ─────────────────────────────────────────────────────────────────
+  - name: database_alerts
+    rules:
+      - alert: MySQLDown
+        expr: mysql_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MySQL instance down: {{ $labels.instance }}"
+          description: "MySQL has been unreachable for 1 minute."
+
+      - alert: HikariConnectionPoolExhausted
+        expr: |
+          hikaricp_connections_active / hikaricp_connections_max > 0.9
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "DB connection pool near exhaustion on {{ $labels.job }}"
+          description: "{{ $value | humanizePercentage }} of connections in use"
+
+  # ── Kafka ─────────────────────────────────────────────────────────────────────
+  - name: kafka_alerts
+    rules:
+      - alert: KafkaConsumerLag
+        expr: kafka_consumer_group_lag > 5000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka consumer lag: {{ $labels.group }}"
+          description: "Consumer group {{ $labels.group }} is {{ $value }} messages behind."
+
+      - alert: KafkaDown
+        expr: kafka_brokers < 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Kafka broker down"
+          description: "No Kafka brokers available — all event-driven flows are blocked."
+
+  # ── Disk / Redis ──────────────────────────────────────────────────────────────
+  - name: infra_alerts
+    rules:
+      - alert: DiskSpaceLow
+        expr: |
+          (node_filesystem_avail_bytes{mountpoint="/"} /
+           node_filesystem_size_bytes{mountpoint="/"}) < 0.15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk space low on {{ $labels.instance }}"
+          description: "Only {{ $value | humanizePercentage }} disk space remaining"
+
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis is down"
+          description: "JWT token store and idempotency cache are unavailable."
+
+      - alert: RedisMemoryHigh
+        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis memory usage high"
+          description: "Redis is using {{ $value | humanizePercentage }} of max memory"

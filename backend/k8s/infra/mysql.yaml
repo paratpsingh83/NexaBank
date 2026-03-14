@@ -1,0 +1,369 @@
+# ─── MySQL — Users DB ────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql-users
+  namespace: banking
+spec:
+  serviceName: mysql-users-service
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql-users
+  template:
+    metadata:
+      labels:
+        app: mysql-users
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-secrets
+                  key: DB_PASS
+            - name: MYSQL_DATABASE
+              value: banking_users
+            - name: MYSQL_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-common-config
+                  key: DB_USER
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-secrets
+                  key: DB_PASS
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          volumeMounts:
+            - name: mysql-users-storage
+              mountPath: /var/lib/mysql
+          readinessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "localhost"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+  volumeClaimTemplates:
+    - metadata:
+        name: mysql-users-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: gp2
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-users-service
+  namespace: banking
+spec:
+  selector:
+    app: mysql-users
+  ports:
+    - port: 3306
+      targetPort: 3306
+  type: ClusterIP
+---
+# ─── MySQL — Accounts DB ─────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql-accounts
+  namespace: banking
+spec:
+  serviceName: mysql-accounts-service
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql-accounts
+  template:
+    metadata:
+      labels:
+        app: mysql-accounts
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-secrets
+                  key: DB_PASS
+            - name: MYSQL_DATABASE
+              value: banking_accounts
+            - name: MYSQL_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-common-config
+                  key: DB_USER
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-secrets
+                  key: DB_PASS
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          volumeMounts:
+            - name: mysql-accounts-storage
+              mountPath: /var/lib/mysql
+  volumeClaimTemplates:
+    - metadata:
+        name: mysql-accounts-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: gp2
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-accounts-service
+  namespace: banking
+spec:
+  selector:
+    app: mysql-accounts
+  ports:
+    - port: 3306
+      targetPort: 3306
+  type: ClusterIP
+---
+# ─── MySQL — Transactions DB ─────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql-transactions
+  namespace: banking
+spec:
+  serviceName: mysql-transactions-service
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql-transactions
+  template:
+    metadata:
+      labels:
+        app: mysql-transactions
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-secrets
+                  key: DB_PASS
+            - name: MYSQL_DATABASE
+              value: banking_transactions
+            - name: MYSQL_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-common-config
+                  key: DB_USER
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-secrets
+                  key: DB_PASS
+          resources:
+            requests:
+              memory: "512Mi"   # Transactions DB is high-volume
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+          volumeMounts:
+            - name: mysql-transactions-storage
+              mountPath: /var/lib/mysql
+  volumeClaimTemplates:
+    - metadata:
+        name: mysql-transactions-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: gp2
+        resources:
+          requests:
+            storage: 50Gi    # Larger storage for transactions
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-transactions-service
+  namespace: banking
+spec:
+  selector:
+    app: mysql-transactions
+  ports:
+    - port: 3306
+      targetPort: 3306
+  type: ClusterIP
+---
+# ─── MySQL — Payments DB ─────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql-payments
+  namespace: banking
+spec:
+  serviceName: mysql-payments-service
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql-payments
+  template:
+    metadata:
+      labels:
+        app: mysql-payments
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-secrets
+                  key: DB_PASS
+            - name: MYSQL_DATABASE
+              value: banking_payments
+            - name: MYSQL_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-common-config
+                  key: DB_USER
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-secrets
+                  key: DB_PASS
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          volumeMounts:
+            - name: mysql-payments-storage
+              mountPath: /var/lib/mysql
+  volumeClaimTemplates:
+    - metadata:
+        name: mysql-payments-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: gp2
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-payments-service
+  namespace: banking
+spec:
+  selector:
+    app: mysql-payments
+  ports:
+    - port: 3306
+      targetPort: 3306
+  type: ClusterIP
+---
+# ─── MySQL — Loans DB ────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql-loans
+  namespace: banking
+spec:
+  serviceName: mysql-loans-service
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql-loans
+  template:
+    metadata:
+      labels:
+        app: mysql-loans
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-secrets
+                  key: DB_PASS
+            - name: MYSQL_DATABASE
+              value: banking_loans
+            - name: MYSQL_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-common-config
+                  key: DB_USER
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-secrets
+                  key: DB_PASS
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          volumeMounts:
+            - name: mysql-loans-storage
+              mountPath: /var/lib/mysql
+  volumeClaimTemplates:
+    - metadata:
+        name: mysql-loans-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: gp2
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-loans-service
+  namespace: banking
+spec:
+  selector:
+    app: mysql-loans
+  ports:
+    - port: 3306
+      targetPort: 3306
+  type: ClusterIP

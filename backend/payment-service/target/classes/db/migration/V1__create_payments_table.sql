@@ -1,0 +1,28 @@
+CREATE TABLE IF NOT EXISTS payments (
+    id                  VARCHAR(36)     NOT NULL PRIMARY KEY,
+    payment_reference   VARCHAR(30)     NOT NULL UNIQUE,
+    user_id             VARCHAR(36)     NOT NULL,
+    from_account_number VARCHAR(16),
+    payment_type        ENUM('UPI','CARD_DEBIT','CARD_CREDIT','NET_BANKING',
+                             'WALLET','EMI','BILL_PAYMENT') NOT NULL,
+    status              ENUM('INITIATED','PROCESSING','COMPLETED',
+                             'FAILED','REFUNDED','CANCELLED') NOT NULL,
+    amount              DECIMAL(15,2)   NOT NULL,
+    currency            VARCHAR(3)      DEFAULT 'INR',
+    merchant_id         VARCHAR(100),
+    merchant_name       VARCHAR(255),
+    description         VARCHAR(500),
+    gateway_reference   VARCHAR(100),
+    gateway_response    TEXT,
+    failure_reason      VARCHAR(500),
+    refund_reference    VARCHAR(30),
+    fees                DECIMAL(10,2)   DEFAULT 0.00,
+    completed_at        DATETIME,
+    created_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    INDEX idx_pay_ref    (payment_reference),
+    INDEX idx_pay_user   (user_id),
+    INDEX idx_pay_status (status),
+    INDEX idx_pay_date   (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

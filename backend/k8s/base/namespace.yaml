@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: banking
+  labels:
+    app: banking-platform
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: banking-common-config
+  namespace: banking
+data:
+  EUREKA_HOST: service-discovery
+  KAFKA_SERVERS: kafka-service:9092
+  REDIS_HOST: redis-service
+  DB_USER: banking_user
+---
+# Secret — in production use AWS Secrets Manager or Sealed Secrets
+apiVersion: v1
+kind: Secret
+metadata:
+  name: banking-secrets
+  namespace: banking
+type: Opaque
+stringData:
+  DB_PASS: banking_pass
+  JWT_SECRET: bXliYW5raW5nc2VjcmV0a2V5Zm9yand0dG9rZW5nZW5lcmF0aW9uMjAyNA==
+  AWS_ACCESS_KEY: ""
+  AWS_SECRET_KEY: ""
