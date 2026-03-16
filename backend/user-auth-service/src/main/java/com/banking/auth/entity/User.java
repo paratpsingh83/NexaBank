@@ -11,11 +11,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "users")
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class User {
 
     @Id
@@ -32,8 +28,8 @@ public class User {
     @Column(name = "email", unique = true, nullable = false, length = 100)
     private String email;
 
-    @Column(name = "phone", unique = true, nullable = false, length = 15)
-    private String phone;
+    @Column(name = "phone_number", unique = true, nullable = false, length = 15)
+    private String phoneNumber;
 
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
@@ -61,17 +57,21 @@ public class User {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false)
-    private Role role;
+    @Builder.Default
+    private Role role = Role.CUSTOMER;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    private UserStatus status;
+    @Builder.Default
+    private UserStatus status = UserStatus.ACTIVE;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "kyc_status")
-    private KycStatus kycStatus;
+    @Builder.Default
+    private KycStatus kycStatus = KycStatus.PENDING;
 
     @Column(name = "failed_login_attempts")
+    @Builder.Default
     private int failedLoginAttempts = 0;
 
     @Column(name = "locked_until")
@@ -88,15 +88,7 @@ public class User {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    public enum Role {
-        CUSTOMER, ADMIN, MANAGER, TELLER
-    }
-
-    public enum UserStatus {
-        ACTIVE, INACTIVE, SUSPENDED, PENDING_VERIFICATION
-    }
-
-    public enum KycStatus {
-        PENDING, IN_PROGRESS, VERIFIED, REJECTED
-    }
+    public enum Role        { CUSTOMER, ADMIN, MANAGER, TELLER }
+    public enum UserStatus  { ACTIVE, INACTIVE, SUSPENDED, PENDING_VERIFICATION }
+    public enum KycStatus   { PENDING, IN_PROGRESS, VERIFIED, REJECTED }
 }

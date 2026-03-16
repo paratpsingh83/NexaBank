@@ -3,7 +3,7 @@ import type { Account } from '@/types'
 
 export const accountService = {
   getMyAccounts: () =>
-    api.get<{ data: Account[] }>('/accounts/my').then(unwrap),
+    api.get<{ data: Account[] }>('/accounts').then(unwrap),
 
   getAccount: (id: string) =>
     api.get<{ data: Account }>(`/accounts/${id}`).then(unwrap),

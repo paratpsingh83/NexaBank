@@ -59,6 +59,23 @@ spring:
           filters:
             - AuthFilter
 
+        # Loan Service
+        - id: loan-service
+          uri: lb://loan-service
+          predicates:
+            - Path=/api/loans/**
+          filters:
+            - AuthFilter
+
+        # Statement Service
+        - id: statement-service
+          uri: lb://statement-service
+          predicates:
+            - Path=/api/statements/**
+          filters:
+            - AuthFilter
+
+
       globalcors:
         cors-configurations:
           '[/**]':

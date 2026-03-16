@@ -22,55 +22,52 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class AuthService {
 
-    private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final int MAX_FAILED_ATTEMPTS  = 5;
     private static final int LOCK_DURATION_MINUTES = 30;
 
-    private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final JwtUtil jwtUtil;
+    private final UserRepository    userRepository;
+    private final PasswordEncoder   passwordEncoder;
+    private final JwtUtil           jwtUtil;
     private final RedisTemplate<String, String> redisTemplate;
     private final UserEventProducer userEventProducer;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        // Check duplicates
-        if (userRepository.existsByEmail(request.getEmail())) {
+        // Duplicate checks
+        if (userRepository.existsByEmail(request.getEmail()))
             throw new BankingException("Email already registered: " + request.getEmail());
-        }
-        if (userRepository.existsByPhone(request.getPhone())) {
+
+        if (userRepository.existsByPhoneNumber(request.getPhoneNumber()))
             throw new BankingException("Phone number already registered");
-        }
-        if (request.getPanNumber() != null && userRepository.existsByPanNumber(request.getPanNumber())) {
+
+        if (request.getPanNumber() != null && userRepository.existsByPanNumber(request.getPanNumber()))
             throw new BankingException("PAN number already registered");
-        }
+
+        if (request.getAadharNumber() != null && userRepository.existsByAadharNumber(request.getAadharNumber()))
+            throw new BankingException("Aadhar number already registered");
 
         User user = User.builder()
                 .firstName(request.getFirstName())
                 .lastName(request.getLastName())
                 .email(request.getEmail())
-                .phone(request.getPhone())
+                .phoneNumber(request.getPhoneNumber())
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
                 .dateOfBirth(request.getDateOfBirth())
                 .panNumber(request.getPanNumber())
+                .aadharNumber(request.getAadharNumber())
                 .address(request.getAddress())
                 .city(request.getCity())
                 .state(request.getState())
                 .pincode(request.getPincode())
-                .role(User.Role.CUSTOMER)
-                .status(User.UserStatus.ACTIVE)
-                .kycStatus(User.KycStatus.PENDING)
                 .build();
 
         User savedUser = userRepository.save(user);
         log.info("User registered: {}", savedUser.getEmail());
 
-        // Publish user registered event to Kafka
         userEventProducer.publishUserRegistered(savedUser);
 
-        String accessToken = jwtUtil.generateAccessToken(savedUser);
+        String accessToken  = jwtUtil.generateAccessToken(savedUser);
         String refreshToken = jwtUtil.generateRefreshToken(savedUser);
-
-        // Store refresh token in Redis
         storeRefreshToken(savedUser.getId(), refreshToken);
 
         return buildAuthResponse(savedUser, accessToken, refreshToken);
@@ -81,27 +78,22 @@ public class AuthService {
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new BankingException("Invalid email or password"));
 
-        // Check if account is locked
-        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now()))
             throw new BankingException("Account locked until: " + user.getLockedUntil());
-        }
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
             handleFailedLogin(user);
             throw new BankingException("Invalid email or password");
         }
 
-        if (user.getStatus() == User.UserStatus.SUSPENDED) {
+        if (user.getStatus() == User.UserStatus.SUSPENDED)
             throw new BankingException("Account is suspended. Contact support.");
-        }
 
-        // Reset failed attempts on successful login
         userRepository.resetFailedLoginAttempts(user.getId());
         userRepository.updateLastLogin(user.getId(), LocalDateTime.now());
 
-        String accessToken = jwtUtil.generateAccessToken(user);
+        String accessToken  = jwtUtil.generateAccessToken(user);
         String refreshToken = jwtUtil.generateRefreshToken(user);
-
         storeRefreshToken(user.getId(), refreshToken);
 
         log.info("User logged in: {}", user.getEmail());
@@ -110,24 +102,20 @@ public class AuthService {
 
     public AuthResponse refreshToken(RefreshTokenRequest request) {
         try {
-            UUID userId = jwtUtil.getUserIdFromToken(request.getRefreshToken());
+            UUID userId     = jwtUtil.getUserIdFromToken(request.getRefreshToken());
+            String stored   = redisTemplate.opsForValue().get("refresh_token:" + userId);
 
-            String storedToken = redisTemplate.opsForValue()
-                    .get("refresh_token:" + userId);
-
-            if (storedToken == null || !storedToken.equals(request.getRefreshToken())) {
+            if (stored == null || !stored.equals(request.getRefreshToken()))
                 throw new BankingException("Invalid or expired refresh token");
-            }
 
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new BankingException("User not found"));
 
-            String newAccessToken = jwtUtil.generateAccessToken(user);
-            String newRefreshToken = jwtUtil.generateRefreshToken(user);
+            String newAccess  = jwtUtil.generateAccessToken(user);
+            String newRefresh = jwtUtil.generateRefreshToken(user);
+            storeRefreshToken(userId, newRefresh);
 
-            storeRefreshToken(userId, newRefreshToken);
-
-            return buildAuthResponse(user, newAccessToken, newRefreshToken);
+            return buildAuthResponse(user, newAccess, newRefresh);
         } catch (Exception e) {
             throw new BankingException("Token refresh failed: " + e.getMessage());
         }
@@ -144,34 +132,28 @@ public class AuthService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BankingException("User not found"));
 
-        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash()))
             throw new BankingException("Current password is incorrect");
-        }
 
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
-
-        // Invalidate all sessions
         redisTemplate.delete("refresh_token:" + userId);
         log.info("Password changed for user: {}", userId);
     }
 
+    // ── Helpers ───────────────────────────────────────────────────────────────
     private void handleFailedLogin(User user) {
         userRepository.incrementFailedLoginAttempts(user.getId());
         if (user.getFailedLoginAttempts() + 1 >= MAX_FAILED_ATTEMPTS) {
             LocalDateTime lockUntil = LocalDateTime.now().plusMinutes(LOCK_DURATION_MINUTES);
             userRepository.lockAccount(user.getId(), lockUntil);
-            log.warn("Account locked for user: {} until {}", user.getEmail(), lockUntil);
+            log.warn("Account locked: {} until {}", user.getEmail(), lockUntil);
             throw new BankingException("Account locked due to too many failed attempts. Try after " + LOCK_DURATION_MINUTES + " minutes.");
         }
     }
 
     private void storeRefreshToken(UUID userId, String refreshToken) {
-        redisTemplate.opsForValue().set(
-                "refresh_token:" + userId,
-                refreshToken,
-                7, TimeUnit.DAYS
-        );
+        redisTemplate.opsForValue().set("refresh_token:" + userId, refreshToken, 7, TimeUnit.DAYS);
     }
 
     private AuthResponse buildAuthResponse(User user, String accessToken, String refreshToken) {
@@ -180,7 +162,7 @@ public class AuthService {
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
                 .email(user.getEmail())
-                .phone(user.getPhone())
+                .phoneNumber(user.getPhoneNumber())
                 .role(user.getRole())
                 .status(user.getStatus())
                 .kycStatus(user.getKycStatus())

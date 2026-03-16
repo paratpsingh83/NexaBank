@@ -20,4 +20,9 @@ export const loanService = {
     api.get<{ data: EmiCalculation }>(
       `/loans/calculate-emi?principal=${principal}&interestRate=${interestRate}&tenureMonths=${tenureMonths}`
     ).then(unwrap),
+
+  payEmi: (loanId: string, transactionRef: string) =>
+    api.post<{ data: unknown }>(
+      `/loans/${loanId}/pay-emi?transactionRef=${transactionRef}`
+    ).then(unwrap),
 }
